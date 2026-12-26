@@ -1,0 +1,64 @@
+name: Probe Linux fuellen
+on:
+  push:
+    branches: [probe/linux-cache]
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-cache
+  cancel-in-progress: false
+
+# Same values as in ci.yml: they are part of the Rust cache key.
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  # Job name, `env`, container and the steps up to the Rust cache must match the job `debian` of
+  # ci.yml: the key contains the first two, and the cache only fits the same paths.
+  debian:
+    # Caches of other branches would be invisible to PRs.
+    if: github.ref == 'refs/heads/probe/linux-cache'
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 60
+    env:
+      GIROCRAB_NO_KEYCHAIN: '1'
+      # see `qt-minimum`
+      CCACHE_DIR: /tmp/ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 300M
+    steps:
+      - name: Build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates ccache curl git build-essential pkg-config \
+            dpkg-dev perl libdbus-1-dev qt6-base-dev qt6-declarative-dev qt6-declarative-private-dev \
+            qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
+            qml6-module-qtquick-shapes qml6-module-qtquick-dialogs qml6-module-qt-labs-qmlmodels \
+            qml6-module-qtcore qml6-module-org-kde-kirigami qml6-module-qttest qt6-declarative-dev-tools
+          # apt sets up ccache before the compilers: without this there is no c++ in /usr/lib/ccache
+          update-ccache-symlinks
+          test -e /usr/lib/ccache/c++
+          echo /usr/lib/ccache >> "$GITHUB_PATH"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          "$HOME/.cargo/bin/rustup" toolchain install  # version: rust-toolchain.toml
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        id: rust-cache
+        with:
+          workspaces: GiroCrabLinux
+          key: debian-ccache-amd64
+          cache-directories: /tmp/ccache
+      # Saved only if there is none for these dependencies yet.
+      - name: Build the app and its tests
+        if: steps.rust-cache.outputs.cache-hit != 'true'
+        working-directory: GiroCrabLinux
+        run: cargo test --no-run
+
