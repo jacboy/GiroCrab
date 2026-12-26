@@ -1,7 +1,7 @@
 name: Probe Linux fuellen
 on:
   push:
-    branches: [probe/linux-cache]
+    branches: [probe/linux-cache-2]
 permissions:
   contents: read
 
@@ -19,7 +19,7 @@ jobs:
   # ci.yml: the key contains the first two, and the cache only fits the same paths.
   debian:
     # Caches of other branches would be invisible to PRs.
-    if: github.ref == 'refs/heads/probe/linux-cache'
+    if: github.ref == 'refs/heads/probe/linux-cache-2'
     runs-on: ubuntu-24.04
     container: debian:trixie
     timeout-minutes: 60
