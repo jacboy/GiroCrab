@@ -1,26 +1,26 @@
-name: Probe Linux fuellen
+name: Probe Linux lesen
 on:
   push:
     branches: [probe/linux-cache]
 permissions:
   contents: read
-
-concurrency:
-  group: linux-cache
-  cancel-in-progress: false
-
-# Same values as in ci.yml: they are part of the Rust cache key.
 env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
   CARGO_TERM_COLOR: always
+  # No debug info in CI: it costs link time (slow on Windows) and a large share of the Rust
+  # caches (the repository's 10 GB Actions cache was full, so caches of `main` got evicted and
+  # PRs rebuilt every dependency from scratch). Panic messages keep file and line.
   CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
-  # Job name, `env`, container and the steps up to the Rust cache must match the job `debian` of
-  # ci.yml: the key contains the first two, and the cache only fits the same paths.
   debian:
-    # Caches of other branches would be invisible to PRs.
-    if: github.ref == 'refs/heads/probe/linux-cache'
-    runs-on: ubuntu-24.04
+    name: Debian 13 (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # arm64 (the slowest job, ~19 min) only on main / manual runs; PRs build amd64.
+        include: [{"runner":"ubuntu-24.04","arch":"amd64"}]
+    runs-on: ${{ matrix.runner }}
     container: debian:trixie
     timeout-minutes: 60
     env:
@@ -48,21 +48,44 @@ jobs:
           "$HOME/.cargo/bin/rustup" toolchain install  # version: rust-toolchain.toml
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        id: rust-cache
         with:
           workspaces: GiroCrabLinux
-          key: debian-amd64
+          key: debian-${{ matrix.arch }}
           cache-directories: /tmp/ccache
-      # Saved only if there is none for these dependencies yet.
-      - name: Build the app and its tests
-        if: steps.rust-cache.outputs.cache-hit != 'true'
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # On x86_64 `qt-minimum` runs it on the same sources with the same compiler; no Rust code
+      # depends on the Qt version.
+      - name: cargo clippy
+        if: matrix.arch != 'amd64'
         working-directory: GiroCrabLinux
-        run: cargo test --no-run
+        run: cargo clippy --all-targets -- -D warnings
+      - name: cargo test
+        working-directory: GiroCrabLinux
+        run: |
+          export XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config"
+          cargo test
+          ccache --show-stats
+      - name: Test that dimmed rows stay covered in bug report pictures
+        run: GiroCrabLinux/scripts/test-sensitive-cover.sh
+      - name: Build .deb
+        if: false
+        working-directory: GiroCrabLinux
+        run: ./packaging/build-deb.sh
+      - if: false
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: girocrab-debian13-${{ matrix.arch }}
+          path: GiroCrabLinux/target/debian/*.deb
+          if-no-files-found: error
 
-  # Always built from scratch, so the cache does not grow from run to run.
   flatpak:
-    if: github.ref == 'refs/heads/probe/linux-cache'
-    runs-on: ubuntu-24.04
+    name: Flatpak (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # aarch64 only on main / manual runs; PRs build x86_64.
+        include: [{"runner":"ubuntu-24.04","arch":"x86_64"}]
+    runs-on: ${{ matrix.runner }}
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.11
       options: --privileged
@@ -71,6 +94,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Test FinTS Flatpak bundle verification
+        run: python3 -m unittest scripts.test_fints_registrierung.FlatpakTests
       # The image ships the KDE runtimes preinstalled; updating them renames directories of
       # the image's lower overlayfs layer, which fails with "Invalid cross-device link"
       # (seen on the x86_64 runners). A full copy lives in the writable layer.
@@ -79,39 +104,31 @@ jobs:
           cp -a /var/lib/flatpak /var/lib/flatpak.rw
           rm -rf /var/lib/flatpak
           mv /var/lib/flatpak.rw /var/lib/flatpak
+      # Flathub answers now and then with HTTP 503 while the SDK extensions are installed
+      # (before any of our code is built). One more try; a second failure stays red.
       - name: Flatpak bauen
+        id: build
+        continue-on-error: true
         uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
         with:
           manifest-path: GiroCrabLinux/packaging/flatpak/de.girocrab.GiroCrab.yml
-          arch: x86_64
+          bundle: girocrab.flatpak
+          arch: ${{ matrix.arch }}
           cache: true
-          restore-cache: false
-          # the action appends the architecture
-          cache-key: flatpak-builder-x86_64-${{ github.run_id }}
-          build-bundle: false
-          upload-artifact: false
-
-  # Over 500 MB each, and the cache of the repository is always full: keep only the newest.
-  # A job of its own, so the build above gets no token that may delete anything.
-  drop-old:
-    needs: flatpak
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: write # gh cache delete
-    steps:
-      # The run id in the key only grows. Keys without one are older than this workflow.
-      - name: Delete older Flatpak builds of main
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh cache list --ref refs/heads/probe/linux-cache --key flatpak-builder-x86_64- --limit 100 --json id,key --jq '
-              map(. + {run: ([.key | capture("x86_64-(?<run>[0-9]+)-x86_64$").run | tonumber] | first // 0)})
-              | sort_by(.run) | .[:-1][] | "\(.id) \(.key)"' > old
-          failed=0
-          while read -r id key; do
-            echo "Deleting $key"
-            gh cache delete "$id" || failed=1
-          done < old
-          exit "$failed"
+          cache-key: flatpak-builder-${{ matrix.arch }}-${{ hashFiles('GiroCrabLinux/packaging/flatpak/**') }}
+          # x86_64: linux-cache.yml fills it; without that key the action takes the newest one
+          # with the prefix `flatpak-builder-<arch>`. PRs never save: over 500 MB that no other
+          # PR can read.
+          save-cache: ${{ github.ref == 'refs/heads/main' && matrix.arch != 'x86_64' }}
+          upload-artifact: true
+      - name: Flatpak bauen (zweiter Versuch)
+        if: steps.build.outcome == 'failure'
+        uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
+        with:
+          manifest-path: GiroCrabLinux/packaging/flatpak/de.girocrab.GiroCrab.yml
+          bundle: girocrab.flatpak
+          arch: ${{ matrix.arch }}
+          cache: true
+          cache-key: flatpak-builder-${{ matrix.arch }}-${{ hashFiles('GiroCrabLinux/packaging/flatpak/**') }}
+          save-cache: ${{ github.ref == 'refs/heads/main' && matrix.arch != 'x86_64' }}
+          upload-artifact: true

@@ -431,20 +431,13 @@ Sheet {
                         visible: !sheet.ownTransfer
                         label: qsTr("Empfänger")
                         fillValue: true
-                        LinesField {
+                        TransferField {
                             id: nameField
-                            Layout.fillWidth: true
-                            lines: 2; maxLines: 2
-                            value: sheet.draft.name
-                            takeReturn: () => {
-                                if (sheet.highlighted < 0 || sheet.highlighted >= sheet.suggestions.length) return false
-                                sheet.pick(sheet.suggestions[sheet.highlighted])
-                                return true
-                            }
+                            text: sheet.draft.name
                             Accessible.name: qsTr("Empfänger")
-                            onEdited: line => {
-                                if (line !== sheet.pickedName) sheet.pickedName = null
-                                AppModel.setDraft({ name: line })
+                            onTextEdited: {
+                                if (text !== sheet.pickedName) sheet.pickedName = null
+                                AppModel.setDraft({ name: text })
                                 sheet.refreshSuggestions()
                             }
                             onActiveFocusChanged: sheet.refreshSuggestions()
@@ -452,6 +445,7 @@ Sheet {
                             Keys.onDownPressed: e => e.accepted = sheet.moveHighlight(1)
                             Keys.onUpPressed: e => e.accepted = sheet.moveHighlight(-1)
                             Keys.onEscapePressed: e => { e.accepted = sheet.suggestions.length > 0; sheet.suggestions = [] }
+                            Sensitive {}
                         }
                     }
                     FormRow {
@@ -530,18 +524,22 @@ Sheet {
                                 Item { Layout.fillWidth: true }
                             }
                         }
-                        // TextField("Verwendungszweck", axis: .vertical).lineLimit(4), bezeled
+                        // TextField("Verwendungszweck", axis: .vertical).lineLimit(1...3), bezeled
                         FormRow {
                             label: qsTr("Verwendungszweck")
                             fillValue: true
-                            LinesField {
-                                id: purposeArea
+                            TextArea {
                                 Layout.fillWidth: true
-                                maxLines: 4; maxLength: sheet.maxPurpose
+                                Layout.maximumHeight: 3 * contentHeight / Math.max(1, lineCount) + topPadding + bottomPadding
+                                font.pixelSize: Theme.body
                                 placeholderText: qsTr("optional")
-                                value: sheet.draft.purpose
+                                wrapMode: TextEdit.Wrap
+                                text: sheet.draft.purpose
+                                onTextChanged: if (text !== sheet.draft.purpose) AppModel.setDraft({ purpose: text.slice(0, sheet.maxPurpose) })
+                                Keys.onReturnPressed: e => e.accepted = true
+                                Keys.onEnterPressed: e => e.accepted = true
                                 Accessible.name: qsTr("Verwendungszweck")
-                                onEdited: line => AppModel.setDraft({ purpose: line })
+                                Sensitive {}
                             }
                         }
                         // Mutually exclusive choices in one pop-up (HIG): one row instead of a radio group of three.
@@ -807,9 +805,7 @@ Sheet {
     // .keyboardShortcut(.defaultAction)
     Shortcut {
         sequences: ["Return", "Enter"]
-        // in the recipient and purpose field Return adds a line
         enabled: sheet.visible && !templatesButton.dialogOpen && !giroCodeSaveDialog.visible
-                 && !((nameField.activeFocus || purposeArea.activeFocus) && !sheet.confirming)
         onActivated: {
             // Return takes the recipient chosen with ↑/↓
             if (!sheet.confirming && sheet.highlighted >= 0 && sheet.highlighted < sheet.suggestions.length) {
