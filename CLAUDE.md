@@ -112,7 +112,7 @@ Internal code identifiers (module, function, test and file names) are exempt; `s
     planned, direct debits and subscriptions open (not every `--view` value), the sidebar opens, the settings menu is reachable and the booking list scrolls. iPhone ~7 min; needs the iOS
     simulator slice (`./build-xcframework.sh`, not `--no-sim`). A new tab or page gets a test in `NavigationTests.swift`
     (helpers in `NavigationSupport.swift`). Exit code 1 = a test failed, 2 = setup, 3 = no simulator, 4 = no test ran.
-    On GitHub only by hand (e.g. release candidate): workflow `ios-simulator.yml`. It does not replace testing a signed build on a device.
+    On GitHub only by hand (e.g. release candidate): workflow `ios-simulator.yml` (iOS 26 simulators; iOS 27 only on a Mac). It does not replace testing a signed build on a device.
   - Reach a page in the simulator without tapping (`simctl` cannot tap, a headless simulator has no window): launch with
     `--demo-seed --view <alle|vermoegen|vermoegen-cash|vermoegen-wertpapiere|vermoegen-ausschuettungen|vermoegen-sachwerte|belege|geplant|neu|lastschriften|abos|alltag|sparplaene>`; also
     `--pick <merchant|document|asset|pending|split>`, `--demo-sheet` (`sidebar`: iPad with the sidebar open), `--demo-logos <duckduckgo|google>` (logo provider on), `--demo-filter`, `--select <account>`, `--demo-sync` (TAN sheets), `--demo-settings` (`general|banks|merchants|security` also on
