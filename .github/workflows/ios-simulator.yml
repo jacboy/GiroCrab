@@ -24,7 +24,7 @@ permissions:
 
 # A running test is never cancelled; the same selection on the same branch waits for it.
 concurrency:
-  group: ios-simulator-${{ github.ref }}-${{ inputs.device || 'iphone' }}-${{ inputs.test }}
+  group: ios-simulator-${{ github.ref }}-${{ inputs.device || 'iphone' }}-${{ inputs.test || 'NavigationTests/testBookingListOpens' }}
   cancel-in-progress: false
 
 env:
@@ -42,7 +42,7 @@ jobs:
     steps:
       - name: Check the test name
         env:
-          TEST: ${{ inputs.test }}
+          TEST: ${{ inputs.test || 'NavigationTests/testBookingListOpens' }}
         run: |
           [[ -z "$TEST" || "$TEST" =~ ^[A-Za-z0-9_]+(/[A-Za-z0-9_]+)?$ ]] || { echo "::error::Testname: Klasse oder Klasse/testName"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,7 +64,7 @@ jobs:
         timeout-minutes: 60
         env:
           DEVICE: ${{ inputs.device || 'iphone' }}
-          TEST: ${{ inputs.test }}
+          TEST: ${{ inputs.test || 'NavigationTests/testBookingListOpens' }}
         run: scripts/ui-nav-check.sh "$DEVICE" ${TEST:+"$TEST"}
       - name: Upload results (xcresult, log)
         if: ${{ !cancelled() }}
