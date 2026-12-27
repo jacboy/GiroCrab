@@ -5,7 +5,7 @@ import XCTest
 final class NavigationTests: XCTestCase {
     func testBookingListOpens() {
         let app = launchApp(view: "alle")
-        XCTAssertTrue(app.staticTexts["Absichtlich falsch"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Alle Konten"].waitForExistence(timeout: 10))
     }
 
     func testEverydayBand() { assertTitle("Alltag & Konsum", in: "alltag") }
@@ -129,7 +129,7 @@ final class NavigationTests: XCTestCase {
     /// Die Demo-Daten haben 74 Buchungen: mehr als ein Bildschirm, also muss die Liste scrollen.
     func testBookingListScrollsToEnd() {
         let app = launchApp(view: "alle")
-        XCTAssertTrue(app.staticTexts["Absichtlich falsch"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Alle Konten"].waitForExistence(timeout: 10))
         // Kennung statt Position: auf dem iPad gibt es neben der Liste weitere Scroll-Container
         let list = app.descendants(matching: .any)["bookings.list"]
         XCTAssertTrue(list.exists, "keine Buchungsliste")
@@ -144,7 +144,7 @@ final class NavigationTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
         let app = launchApp(view: "alle")
-        XCTAssertTrue(app.staticTexts["Absichtlich falsch"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Alle Konten"].waitForExistence(timeout: 10))
         let previous = app.navigationBars.buttons["navigation.back"].firstMatch
         let next = app.navigationBars.buttons["navigation.forward"].firstMatch
         guard isPad else {
@@ -158,7 +158,7 @@ final class NavigationTests: XCTestCase {
         app.staticTexts["Vermögen"].firstMatch.tap()
         XCTAssertTrue(previous.waitForExistence(timeout: 5) && previous.isEnabled, "„Zurück“ bleibt deaktiviert")
         previous.tap()
-        XCTAssertTrue(app.staticTexts["Absichtlich falsch"].waitForExistence(timeout: 10), "„Zurück“ führt nicht zurück")
+        XCTAssertTrue(app.staticTexts["Alle Konten"].waitForExistence(timeout: 10), "„Zurück“ führt nicht zurück")
         XCTAssertTrue(next.isEnabled, "„Vor“ bleibt deaktiviert")
         XCTAssertTrue(app.staticTexts["Neue Umsätze"].exists)
         XCTAssertFalse(app.buttons["navigation.accounts"].exists)
