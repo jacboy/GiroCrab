@@ -106,12 +106,13 @@ Internal code identifiers (module, function, test and file names) are exempt; `s
   a launch route, light and dark, to `build/ui-shots/<platform>/` with a `manifest.json`; exit 1 if an image is missing. macOS needs `swift build -q`;
   iPhone/iPad build the app (xcframework with the simulator slice) under a separate bundle id with announcements off and a fixed status bar.
   Overview page with buttons to (re)generate: double-click `scripts/ui-shots.command` (or `ui-shots.py serve --open`); `ui-shots.py index|compare` build the HTML page without a server; `ui-shots.py pdf` (button "Review-PDF" on the page, macOS only) writes `review.pdf` (high-res) and `review-klein.pdf` (under 25 MB) with one landscape page per screen.
-- **iOS/iPadOS navigation & simulator** (XCUITests in `GiroCrabApp/Xcode/UITests/`, not part of `swift test` and not in CI):
+- **iOS/iPadOS navigation & simulator** (XCUITests in `GiroCrabApp/Xcode/UITests/`, not part of `swift test` and not a PR check):
   - Run `scripts/ui-nav-check.sh [iphone|ipad|both] [NavigationTests/<test>]` after every change to the iOS/iPadOS root structure
     (`RootView.swift`: tab bar, split view, sidebar, detail sheet; `SidebarView.swift`; toolbar menus). It checks that the booking list, wealth, documents,
     planned, direct debits and subscriptions open (not every `--view` value), the sidebar opens, the settings menu is reachable and the booking list scrolls. iPhone ~7 min; needs the iOS
     simulator slice (`./build-xcframework.sh`, not `--no-sim`). A new tab or page gets a test in `NavigationTests.swift`
-    (helpers in `NavigationSupport.swift`).
+    (helpers in `NavigationSupport.swift`). Exit code 1 = a test failed, 2 = setup, 3 = no simulator, 4 = no test ran.
+    On GitHub only by hand (e.g. release candidate): workflow `ios-simulator.yml`. It does not replace testing a signed build on a device.
   - Reach a page in the simulator without tapping (`simctl` cannot tap, a headless simulator has no window): launch with
     `--demo-seed --view <alle|vermoegen|vermoegen-cash|vermoegen-wertpapiere|vermoegen-ausschuettungen|vermoegen-sachwerte|belege|geplant|neu|lastschriften|abos|alltag|sparplaene>`; also
     `--pick <merchant|document|asset|pending|split>`, `--demo-sheet` (`sidebar`: iPad with the sidebar open), `--demo-logos <duckduckgo|google>` (logo provider on), `--demo-filter`, `--select <account>`, `--demo-sync` (TAN sheets), `--demo-settings` (`general|banks|merchants|security` also on

@@ -1,0 +1,75 @@
+name: iOS-Simulator
+
+# Navigation tests (XCUITest) of the iPhone/iPad app in the simulator, started by hand, e.g. for
+# a release candidate. Not a PR check: a run takes a macOS runner for the better part of an hour.
+# Same script as on a Mac (scripts/ui-nav-check.sh). Demo data only: throw-away vault, no
+# keychain, no signing, no secrets. Does not replace the test of a signed build on a device.
+on:
+  workflow_dispatch:
+    inputs:
+      device:
+        description: Gerät
+        type: choice
+        options: [iphone, ipad, both]
+        default: iphone
+      test:
+        description: Nur diese Klasse oder dieser Test, z. B. NavigationTests/testWealthOpens (leer = alle)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+# A running test is never cancelled; the same selection on the same branch waits for it.
+concurrency:
+  group: ios-simulator-${{ github.ref }}-${{ inputs.device }}-${{ inputs.test }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  # As in the `swift` job of ci.yml: the tests need a working core, not a small one.
+  CARGO_PROFILE_RELEASE_LTO: 'off'
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+
+jobs:
+  navigation:
+    # iOS 27 simulators; macos-latest only has iOS 26.
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - name: Check the test name
+        env:
+          TEST: ${{ inputs.test }}
+        run: |
+          [[ -z "$TEST" || "$TEST" =~ ^[A-Za-z0-9_]+(/[A-Za-z0-9_]+)?$ ]] || { echo "::error::Testname: Klasse oder Klasse/testName"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Xcode, SDKs and simulators of this runner
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i ios
+          xcrun simctl list devices available
+      - run: rustup toolchain install  # version: rust-toolchain.toml
+      - name: Build Rust core + UniFFI bindings (with the simulator slice)
+        run: |
+          ./build-xcframework.sh
+          ./build-xcframework.sh --check --need-sim
+      # Exit codes: see the head of the script. Shorter than the job, so a hanging test still
+      # leaves time for the upload.
+      - name: Navigation tests
+        timeout-minutes: 60
+        env:
+          DEVICE: ${{ inputs.device }}
+          TEST: ${{ inputs.test }}
+        run: scripts/ui-nav-check.sh "$DEVICE" ${TEST:+"$TEST"}
+      - name: Upload results (xcresult, log)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-simulator-${{ inputs.device }}-${{ github.run_attempt }}
+          path: |
+            build/ui-nav-check/*.xcresult
+            build/ui-nav-check/*.log
+          if-no-files-found: warn
+          retention-days: 14
