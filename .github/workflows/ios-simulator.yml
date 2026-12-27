@@ -5,6 +5,8 @@ name: iOS-Simulator
 # Same script as on a Mac (scripts/ui-nav-check.sh). Demo data only: throw-away vault, no
 # keychain, no signing, no secrets. Does not replace the test of a signed build on a device.
 on:
+  push:
+    branches: [probe/ios-simulator]
   workflow_dispatch:
     inputs:
       device:
@@ -22,7 +24,7 @@ permissions:
 
 # A running test is never cancelled; the same selection on the same branch waits for it.
 concurrency:
-  group: ios-simulator-${{ github.ref }}-${{ inputs.device }}-${{ inputs.test }}
+  group: ios-simulator-${{ github.ref }}-${{ inputs.device || 'iphone' }}-${{ inputs.test }}
   cancel-in-progress: false
 
 env:
@@ -60,14 +62,14 @@ jobs:
       - name: Navigation tests
         timeout-minutes: 60
         env:
-          DEVICE: ${{ inputs.device }}
+          DEVICE: ${{ inputs.device || 'iphone' }}
           TEST: ${{ inputs.test }}
         run: scripts/ui-nav-check.sh "$DEVICE" ${TEST:+"$TEST"}
       - name: Upload results (xcresult, log)
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-simulator-${{ inputs.device }}-${{ github.run_attempt }}
+          name: ios-simulator-${{ inputs.device || 'iphone' }}-${{ github.run_attempt }}
           path: |
             build/ui-nav-check/*.xcresult
             build/ui-nav-check/*.log
