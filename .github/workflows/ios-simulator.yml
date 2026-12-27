@@ -33,8 +33,9 @@ env:
 
 jobs:
   navigation:
-    # iOS 27 simulators; macos-latest only has iOS 26.
-    runs-on: xcode-27
+    # Same label as ci.yml: jobs on `xcode-27` found no runner. Only has iOS 26 simulators;
+    # for iOS 27 run the script on a Mac.
+    runs-on: macos-latest
     timeout-minutes: 90
     steps:
       - name: Check the test name
